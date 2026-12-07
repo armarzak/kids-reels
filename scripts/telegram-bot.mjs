@@ -42,10 +42,21 @@ function extract(text) {
       slide: /[?&]img_index=/i.test(m[3] || '')
     });
   }
-  return out;
+
+  for (const token of String(text).matchAll(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/[^\s"'<>]+/gi)) {
+    try {
+      const u = new URL(/^https?:/i.test(token[0]) ? token[0] : 'https://' + token[0]);
+      const host = u.hostname.toLowerCase();
+      if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(host)) continue;
+      const parts = u.pathname.split('/').filter(Boolean);
+      const id = host.endsWith('youtu.be') ? parts[0] : u.pathname === '/watch' ? u.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(parts[0]) ? parts[1] : null;
+      if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) out.push({ code: 'yt_' + id, reel: parts[0] === 'shorts' });
+    } catch {}
+  }
+return out;
 }
 
-const pageUrl = v => `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/`;
+const pageUrl = v => v.code.startsWith('yt_') ? `https://www.youtube.com/watch?v=${v.code.slice(3)}` : `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/`;
 
 // В videos.json лежат ссылки строками, но руками мог появиться и объект.
 const codeOf = v => typeof v === 'string'
@@ -117,7 +128,7 @@ function commitAndPush(message) {
 // ---------- Разговор ----------
 
 const HELP = [
-  'Кидай сюда ссылку на Reels или пост из Instagram — добавлю в ленту дочки.',
+  'Кидай сюда ссылку на YouTube, Reels или пост из Instagram — добавлю в ленту дочки.',
   'Можно несколько ссылок одним сообщением.',
   '',
   '/list — что сейчас в ленте',
@@ -340,7 +351,7 @@ async function main() {
     }
 
     const found = extract(text);
-    if (!found.length) { await say(chat, 'Не вижу здесь ссылки на Instagram.\n\n' + HELP); return; }
+    if (!found.length) { await say(chat, 'Не вижу здесь ссылки на Instagram или YouTube.\n\n' + HELP); return; }
 
     const have = new Set(videos.map(codeOf).filter(Boolean));
     const fresh = [];

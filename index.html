@@ -276,13 +276,13 @@
     <h2>Для родителей <button class="x" data-close>Готово</button></h2>
 
     <h3>Добавить видео</h3>
-    <textarea id="linkInput" placeholder="Вставьте ссылку на пост или Reels (можно несколько)" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <textarea id="linkInput" placeholder="Вставьте ссылки Instagram или YouTube (можно несколько)" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
     <div class="row">
       <button class="btn primary" id="addBtn">Добавить</button>
       <button class="btn" id="pasteBtn">Вставить из буфера</button>
     </div>
     <div class="msg" id="addMsg"></div>
-    <p class="hint">В Instagram: «Поделиться» или ⋯ → «Копировать ссылку». Добавленное сразу видно на этом устройстве. Чтобы видео увидела дочка — сохраните список на GitHub (ниже).</p>
+    <p class="hint">В Instagram или YouTube: «Поделиться» или ⋯ → «Копировать ссылку». Добавленное сразу видно на этом устройстве. Чтобы видео увидела дочка — сохраните список на GitHub (ниже).</p>
 
     <h3 id="listTitle">Видео</h3>
     <ul class="list" id="list"></ul>
@@ -396,10 +396,21 @@
         slide: /[?&]img_index=/i.test(m[3] || '')
       });
     }
-    return out;
+
+  for (const token of String(text).matchAll(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/[^\s"'<>]+/gi)) {
+    try {
+      const u = new URL(/^https?:/i.test(token[0]) ? token[0] : 'https://' + token[0]);
+      const host = u.hostname.toLowerCase();
+      if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(host)) continue;
+      const parts = u.pathname.split('/').filter(Boolean);
+      const id = host.endsWith('youtu.be') ? parts[0] : u.pathname === '/watch' ? u.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(parts[0]) ? parts[1] : null;
+      if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) out.push({ code: 'yt_' + id, reel: parts[0] === 'shorts' });
+    } catch {}
   }
-  const embedUrl = v => `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/embed/`;
-  const pageUrl  = v => `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/`;
+return out;
+  }
+  const embedUrl = v => v.code.startsWith('yt_') ? `https://www.youtube.com/embed/${v.code.slice(3)}?playsinline=1&rel=0` : `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/embed/`;
+  const pageUrl = v => v.code.startsWith('yt_') ? `https://www.youtube.com/watch?v=${v.code.slice(3)}` : `https://www.instagram.com/${v.reel ? 'reel' : 'p'}/${v.code}/`;
 
   // Запись в videos.json: ссылка строкой или объект {code, reel}
   function normalize(x) {
@@ -558,7 +569,7 @@
     // Без allow-top-navigation и allow-popups: из плеера нельзя уйти в Instagram.
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
-    if (!clean) return f;
+    if (!clean || v.code.startsWith('yt_')) return f;
     return cropBox(v, f);
   }
 
@@ -764,7 +775,7 @@
       li.className = 'item';
       li.innerHTML = `
         <div class="meta">
-          <div class="kind">${v.reel ? '🎞️ Reels' : '🖼️ Пост'}</div>
+          <div class="kind">${v.code.startsWith('yt_') ? '▶ YouTube' : v.reel ? '🎞️ Reels' : '🖼️ Пост'}</div>
           <div class="code">${v.code}</div>
         </div>
         <span class="tag ${mine ? 'new' : ''}">${mine ? 'новое' : 'общее'}</span>
@@ -799,7 +810,7 @@
     const { added, carousel } = addFrom(linkInput.value);
     addMsg.classList.toggle('err', !added);
     if (!added) {
-      addMsg.textContent = 'Новых ссылок Instagram не найдено (или такие уже есть).';
+      addMsg.textContent = 'Новых ссылок Instagram или YouTube не найдено (или такие уже есть).';
       return;
     }
     addMsg.textContent = `Добавлено видео: ${added}.` + (carousel
@@ -852,7 +863,7 @@
   const arVal = document.getElementById('arVal');
   const PREVIEW_SCALE = 0.42;
 
-  const sampleVideo = () => videos.find(v => v.reel) || videos[0] || null;
+  const sampleVideo = () => videos.find(v => !v.code.startsWith('yt_') && v.reel) || videos.find(v => !v.code.startsWith('yt_')) || null;
 
   function syncFitPreview() {
     const box = fitWrap.querySelector('.crop');
